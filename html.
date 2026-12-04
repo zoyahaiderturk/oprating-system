@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AetherOS — Kernel & Process Scheduler</title>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-deep: #060913;
+            --bg-panel: rgba(16, 24, 43, 0.72);
+            --border-glass: rgba(0, 240, 255, 0.15);
+            --cyan: #00F0FF;
+            --cyan-glow: rgba(0, 240, 255, 0.35);
+            --orange: #FF6B00;
+            --orange-glow: rgba(255, 107, 0, 0.35);
+            --emerald: #00E676;
+            --purple: #B388FF;
+            --text-main: #F8FAFC;
+            --text-muted: #94A3B8;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-deep);
+            background-image: 
+                radial-gradient(circle at 15% 15%, rgba(0, 240, 255, 0.08) 0%, transparent 40%),
+                radial-gradient(circle at 85% 85%, rgba(255, 107, 0, 0.08) 0%, transparent 40%);
+            color: var(--text-main);
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            min-height: 100vh;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* Header */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 18px 28px;
+            background: var(--bg-panel);
+            backdrop-filter: blur(16px);
+            border: 1px solid var(--border-glass);
+            border-radius: 16px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .pulse-dot {
+            width: 12px;
+            height: 12px;
+            background: var(--cyan);
+            border-radius: 50%;
+            box-shadow: 0 0 12px var(--cyan);
+            animation: pulse 1.8s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.4); opacity: 0.6; }
+        }
+
+        .brand h1 {
+            font-size: 1.4rem;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+        }
+
+        .brand span {
+            color: var(--cyan);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            background: rgba(0, 240, 255, 0.1);
+            padding: 4px 10px;
+            border-radius: 20px;
+            border: 1px solid rgba(0, 240, 255, 0.3);
+        }
+
+        .sys-clock {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1rem;
+            color: var(--cyan);
+            background: rgba(0, 0, 0, 0.4);
+            padding: 8px 16px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        /* Main Grid */
+        .dashboard {
+            display: grid;
+            grid-template-columns: 340px 1fr;
+            gap: 20px;
+            flex: 1;
+        }
+
+        .panel {
+            background: var(--bg-panel);
+            backdrop-filter: blur(16px);
+            border: 1px solid var(--border-glass);
+            border-radius: 16px;
+            padding: 22px;
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+        }
+
+        .panel-title {
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 1.2px;
+            color: var(--text-muted);
+            font-weight: 700;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        /* Form Inputs */
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        label {
+            font-size: 0.82rem;
+            color: var(--text-muted);
+        }
+
+        input, select {
+            background: rgba(6, 9, 19, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: var(--text-main);
+            padding: 10px 14px;
+            border-radius: 10px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.9rem;
+            outline: none;
+            transition: 0.2s;
+        }
+
+        input:focus, select:focus {
+            border-color: var(--cyan);
+            box-shadow: 0 0 10px rgba(0, 240, 255, 0.2);
+        }
+
+        .btn-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 6px;
+        }
+
+        button {
+            padding: 12px;
+            border: none;
+            border-radius: 10px;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-weight: 600;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: all 0.25s ease;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #00F0FF, #0099FF);
+            color: #060913;
+            grid-column: span 2;
+            box-shadow: 0 4px 15px var(--cyan-glow);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px var(--cyan-glow);
+        }
+
+        .btn-start {
+            background: var(--emerald);
+            color: #060913;
+        }
+
+        .btn-reset {
+            background: rgba(255, 107, 0, 0.15);
+            color: var(--orange);
+            border: 1px solid var(--orange);
+        }
+
+        .btn-reset:hover {
+            background: var(--orange);
+            color: #fff;
+        }
+
+        /* Right Workspace */
+        .workspace {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* Metrics Row */
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+        }
+
+        .metric-card {
+            background: var(--bg-panel);
+            border: 1px solid var(--border-glass);
+            border-radius: 14px;
+            padding: 18px;
+        }
+
+        .metric-card span {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .metric-card h2 {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.6rem;
+            margin-top: 6px;
+            color: var(--cyan);
+        }
+
+        .metric-card.orange h2 {
+            color: var(--orange);
+        }
+
+        /* Gantt Chart */
+        .gantt-container {
+            width: 100%;
+            min-height: 74px;
+            background: rgba(6, 9, 19, 0.85);
+            border-radius: 12px;
+            padding: 12px;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            overflow-x: auto;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .gantt-block {
+            height: 46px;
+            min-width: 48px;
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: #060913;
+            animation: popIn 0.3s ease;
+            padding: 0 8px;
+        }
+
+        @keyframes popIn {
+            from { transform: scale(0.8); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+
+        /* RAM Visualizer */
+        .ram-bar-bg {
+            width: 100%;
+            height: 22px;
+            background: rgba(6, 9, 19, 0.9);
+            border-radius: 11px;
+            overflow: hidden;
+            display: flex;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .ram-segment {
+            height: 100%;
+            transition: width 0.4s ease;
+        }
+
+        /* Process Table */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9rem;
+        }
+
+        th {
+            text-align: left;
+            padding: 12px;
+            color: var(--text-muted);
+            font-size: 0.8rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        td {
+            padding: 12px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .badge {
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+
+        .status-ready { background: rgba(0, 240, 255, 0.15); color: var(--cyan); }
+        .status-running { background: rgba(255, 107, 0, 0.2); color: var(--orange); box-shadow: 0 0 10px var(--orange-glow); }
+        .status-done { background: rgba(0, 230, 118, 0.15); color: var(--emerald); }
+
+        @media (max-width: 960px) {
+            .dashboard { grid-template-columns: 1fr; }
+            .metrics { grid-template-columns: repeat(2, 1fr); }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="brand">
+            <div class="pulse-dot"></div>
+            <h1>AetherOS</h1>
+            <span>KERNEL SIMULATOR v2.6</span>
+        </div>
+        <div class="sys-clock" id="clockDisplay">CPU TICK: 000 ms</div>
+    </header>
+
+    <div class="dashboard">
+        <!-- Left Control Panel -->
+        <div class="panel">
+            <div class="panel-title">Process Control Block (PCB)</div>
+            
+            <div class="form-group">
+                <label>Scheduling Algorithm</label>
+                <select id="algoSelect">
+                    <option value="FCFS">FCFS (First-Come, First-Served)</option>
+                    <option value="SJF">SJF (Shortest Job First)</option>
+                    <option value="PRIORITY">Priority Scheduling (Lower # = High)</option>
+                    <option value="RR">Round Robin (Quantum = 2s)</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Process Name (App / Task)</label>
+                <input type="text" id="procName" placeholder="e.g. Neural_Net.exe" value="AI_Engine">
+            </div>
+
+            <div class="form-group">
+                <label>Burst Time (CPU Seconds Needed)</label>
+                <input type="number" id="burstTime" min="1" max="15" value="4">
+            </div>
+
+            <div class="form-group">
+                <label>Priority Level (1 = Highest, 5 = Lowest)</label>
+                <input type="number" id="priority" min="1" max="5" value="2">
+            </div>
+
+            <div class="form-group">
+                <label>Memory Allocation (MB) — Max 1024 MB</label>
+                <input type="number" id="ramSize" min="64" max="512" step="64" value="256">
+            </div>
+
+            <div class="btn-group">
+                <button class="btn-primary" onclick="addProcess()">+ Spawn Process into Ready Queue</button>
+                <button class="btn-start" id="toggleBtn" onclick="toggleSimulation()">▶ Start Kernel</button>
+                <button class="btn-reset" onclick="resetKernel()">↺ Flush Memory</button>
+            </div>
+        </div>
+
+        <!-- Right Visualization Panel -->
+        <div class="workspace">
+            <!-- Top KPI Metrics -->
+            <div class="metrics">
+                <div class="metric-card">
+                    <span>ACTIVE CPU PROCESS</span>
+                    <h2 id="activeCpu">IDLE</h2>
+                </div>
+                <div class="metric-card orange">
+                    <span>RAM UTILIZATION</span>
+                    <h2 id="ramUsage">0 / 1024 MB</h2>
+                </div>
+                <div class="metric-card">
+                    <span>AVG WAITING TIME</span>
+                    <h2 id="avgWait">0.0 s</h2>
+                </div>
+                <div class="metric-card">
+                    <span>COMPLETED TASKS</span>
+                    <h2 id="completedCount">0</h2>
+                </div>
+            </div>
+
+            <!-- Live Gantt Chart -->
+            <div class="panel">
+                <div class="panel-title">
+                    <span>LIVE CPU EXECUTION TIMELINE (GANTT CHART)</span>
+                    <span style="color: var(--cyan); font-size: 0.75rem;">REAL-TIME CONTEXT SWITCHING</span>
+                </div>
+                <div class="gantt-container" id="ganttChart">
+                    <span style="color: var(--text-muted); font-size: 0.85rem;">Waiting for processes to execute...</span>
+                </div>
+            </div>
+
+            <!-- RAM Allocation Bar -->
+            <div class="panel">
+                <div class="panel-title">
+                    <span>PHYSICAL MEMORY (RAM) PAGE ALLOCATION</span>
+                    <span id="ramPercent" style="color: var(--orange);">0% LOAD</span>
+                </div>
+                <div class="ram-bar-bg" id="ramBar"></div>
+            </div>
+
+            <!-- Process Queue Table -->
+            <div class="panel" style="flex: 1;">
+                <div class="panel-title">KERNEL READY QUEUE & PROCESS TABLE</div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>PID</th>
+                            <th>PROCESS</th>
+                            <th>BURST</th>
+                            <th>REMAINING</th>
+                            <th>PRIORITY</th>
+                            <th>RAM</th>
+                            <th>STATUS</th>
+                        </tr>
+                    </thead>
+                    <tbody id="processTable"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const colors = ['#00F0FF', '#FF6B00', '#00E676', '#B388FF', '#FFD740', '#FF4081'];
+        let processes = [];
+        let pidCounter = 101;
+        let clock = 0;
+        let isRunning = false;
+        let interval = null;
+        let rrCounter = 0;
+        let currentProcess = null;
+
+        // Pre-load realistic OS processes for instant demo
+        const initialTasks = [
+            { name: 'System_Kernel', burst: 3, priority: 1, ram: 256 },
+            { name: 'Chrome_Renderer', burst: 5, priority: 3, ram: 320 },
+            { name: 'VSCode_Compiler', burst: 4, priority: 2, ram: 192 }
+        ];
+
+        window.onload = () => {
+            initialTasks.forEach(t => createProcessObj(t.name, t.burst, t.priority, t.ram));
+            renderAll();
+        };
+
+        function createProcessObj(name, burst, priority, ram) {
+            const totalRam = processes.filter(p => p.status !== 'COMPLETED').reduce((sum, p) => sum + p.ram, 0);
+            if (totalRam + ram > 1024) {
+                alert('Out of Memory (OOM Error)! Free up RAM or wait for processes to finish.');
+                return;
+            }
+            processes.push({
+                pid: 'PID-' + pidCounter++,
+                name: name || 'Task_' + pidCounter,
+                burst: parseInt(burst),
+                remaining: parseInt(burst),
+                priority: parseInt(priority),
+                ram: parseInt(ram),
+                status: 'READY',
+                waitTime: 0,
+                color: colors[processes.length % colors.length]
+            });
+        }
+
+        function addProcess() {
+            const name = document.getElementById('procName').value;
+            const burst = document.getElementById('burstTime').value;
+            const priority = document.getElementById('priority').value;
+            const ram = document.getElementById('ramSize').value;
+            createProcessObj(name, burst, priority, ram);
+            renderAll();
+        }
+
+        function toggleSimulation() {
+            const btn = document.getElementById('toggleBtn');
+            if (isRunning) {
+                clearInterval(interval);
+                isRunning = false;
+                btn.innerText = '▶ Resume Kernel';
+            } else {
+                isRunning = true;
+                btn.innerText = '⏸ Pause Kernel';
+                interval = setInterval(kernelTick, 1000);
+            }
+        }
+
+        function kernelTick() {
+            const algo = document.getElementById('algoSelect').value;
+            const readyQueue = processes.filter(p => p.status !== 'COMPLETED');
+
+            if (readyQueue.length === 0) {
+                document.getElementById('activeCpu').innerText = 'IDLE';
+                return;
+            }
+
+            clock++;
+            document.getElementById('clockDisplay').innerText = `CPU TICK: ${clock}s`;
+
+            // Select process based on OS Scheduling Algorithm
+            if (algo === 'FCFS') {
+                currentProcess = readyQueue[0];
+            } else if (algo === 'SJF') {
+                currentProcess = [...readyQueue].sort((a, b) => a.remaining - b.remaining)[0];
+            } else if (algo === 'PRIORITY') {
+                currentProcess = [...readyQueue].sort((a, b) => a.priority - b.priority)[0];
+            } else if (algo === 'RR') {
+                if (!currentProcess || currentProcess.status === 'COMPLETED' || rrCounter >= 2) {
+                    if (currentProcess && currentProcess.status !== 'COMPLETED') {
+                        // Move current to back of queue
+                        const idx = processes.indexOf(currentProcess);
+                        processes.push(processes.splice(idx, 1)[0]);
+                    }
+                    currentProcess = processes.filter(p => p.status !== 'COMPLETED')[0];
+                    rrCounter = 0;
+                }
+                rrCounter++;
+            }
+
+            // Update states & wait times
+            processes.forEach(p => {
+                if (p === currentProcess) {
+                    p.status = 'RUNNING';
+                    p.remaining--;
+                } else if (p.status !== 'COMPLETED') {
+                    p.status = 'READY';
+                    p.waitTime++;
+                }
+            });
+
+            // Append to Gantt Chart
+            appendGantt(currentProcess);
+
+            // Check completion
+            if (currentProcess.remaining <= 0) {
+                currentProcess.status = 'COMPLETED';
+                rrCounter = 0;
+            }
+
+            renderAll();
+        }
+
+        function appendGantt(proc) {
+            const chart = document.getElementById('ganttChart');
+            if (clock === 1) chart.innerHTML = '';
+            const block = document.createElement('div');
+            block.className = 'gantt-block';
+            block.style.background = proc.color;
+            block.innerHTML = `<span>${proc.pid}</span><small>${clock}s</small>`;
+            chart.appendChild(block);
+            chart.scrollLeft = chart.scrollWidth;
+        }
+
+        function renderAll() {
+            // Table
+            const tbody = document.getElementById('processTable');
+            tbody.innerHTML = '';
+            processes.forEach(p => {
+                const badgeClass = p.status === 'RUNNING' ? 'status-running' : (p.status === 'COMPLETED' ? 'status-done' : 'status-ready');
+                tbody.innerHTML += `
+                    <tr>
+                        <td style="color:${p.color}; font-weight:700;">${p.pid}</td>
+                        <td>${p.name}</td>
+                        <td>${p.burst}s</td>
+                        <td>${p.remaining}s</td>
+                        <td>P-${p.priority}</td>
+                        <td>${p.ram} MB</td>
+                        <td><span class="badge ${badgeClass}">${p.status}</span></td>
+                    </tr>
+                `;
+            });
+
+            // Metrics & RAM
+            const active = processes.find(p => p.status === 'RUNNING');
+            document.getElementById('activeCpu').innerText = active ? active.name : 'IDLE';
+
+            const activeProcs = processes.filter(p => p.status !== 'COMPLETED');
+            const usedRam = activeProcs.reduce((sum, p) => sum + p.ram, 0);
+            document.getElementById('ramUsage').innerText = `${usedRam} / 1024 MB`;
+            document.getElementById('ramPercent').innerText = `${Math.round((usedRam / 1024) * 100)}% LOAD`;
+
+            // RAM Bar Segments
+            const ramBar = document.getElementById('ramBar');
+            ramBar.innerHTML = '';
+            activeProcs.forEach(p => {
+                const seg = document.createElement('div');
+                seg.className = 'ram-segment';
+                seg.style.width = `${(p.ram / 1024) * 100}%`;
+                seg.style.background = p.color;
+                seg.title = `${p.name}: ${p.ram} MB`;
+                ramBar.appendChild(seg);
+            });
+
+            const completed = processes.filter(p => p.status === 'COMPLETED').length;
+            document.getElementById('completedCount').innerText = completed;
+
+            const avgWait = processes.length ? (processes.reduce((s, p) => s + p.waitTime, 0) / processes.length).toFixed(1) : '0.0';
+            document.getElementById('avgWait').innerText = `${avgWait} s`;
+        }
+
+        function resetKernel() {
+            clearInterval(interval);
+            isRunning = false;
+            document.getElementById('toggleBtn').innerText = '▶ Start Kernel';
+            processes = [];
+            clock = 0;
+            pidCounter = 101;
+            currentProcess = null;
+            document.getElementById('clockDisplay').innerText = 'CPU TICK: 000 ms';
+            document.getElementById('ganttChart').innerHTML = '<span style="color: var(--text-muted); font-size: 0.85rem;">Memory flushed. Spawn new processes...</span>';
+            renderAll();
+        }
+    </script>
+</body>
+</html>
